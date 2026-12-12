@@ -30,7 +30,7 @@ later:
 
 ### Making a USB copy
 
-Optional, as everything is on GitHub, but useful to have with the Wi-Fi files. With the
+This iMac's permanent copy is on the `MACBACKUP` stick (`MACBACKUP/CS8409/`); [README.md](README.md#keeping-the-sticks-copy-up-to-date) has the refresh commands with its real path. With the
 stick plugged in and a network connection, find where it's mounted with
 `lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS` (Omarchy usually mounts it under
 `/run/media/<you>/<stick label>`), then:

@@ -26,13 +26,15 @@ set up with the [Wi-Fi guide](https://github.com/claytonbp/omarchy-imac2019-bcm4
 
 ### Before you wipe
 
-Keep the USB stick that holds **Apple's tuning file**, `layout16.xml.zlib`. It's Apple's
-file, so it is *not* in this repository and can't be downloaded. On the current stick
-(`MACBACKUP`) it is at:
+Keep the **`MACBACKUP` USB stick**: it's the permanent backup for this set-up. It holds:
 
 ```
-MACBACKUP/01-firmware/Audio/AppleHDA-kext/Resources/layout16.xml.zlib
+MACBACKUP/CS8409/Omarchy-iMac2019-CS8409/                              a copy of this repository
+MACBACKUP/01-firmware/Audio/AppleHDA-kext/Resources/layout16.xml.zlib  Apple's tuning file
 ```
+
+Apple's tuning file is Apple's, so it is *not* in this repository and can't be downloaded;
+the stick is the only place it is kept.
 
 (From macOS it's in `/System/Library/Extensions/AppleHDA.kext/Contents/Resources/`.)
 Without it everything still works, with a simpler equaliser instead of Apple's tuning.
@@ -49,10 +51,33 @@ and **reboot**, so the running kernel matches its headers.
 
 ### 2. Install the driver
 
+Get this repository, **either** from GitHub:
+
 ```bash
 sudo pacman -S --needed git
+cd ~
 git clone https://github.com/claytonbp/Omarchy-iMac2019-CS8409.git
 cd Omarchy-iMac2019-CS8409
+```
+
+**or** from the `MACBACKUP` stick. Don't run it on the stick itself: the stick is exFAT,
+which can't store the "executable" flag, so scripts there give "Permission denied". Copy it
+to your home folder, check it, and restore the flags:
+
+```bash
+cp -r /run/media/$USER/MACBACKUP/CS8409/Omarchy-iMac2019-CS8409 ~/
+cd ~/Omarchy-iMac2019-CS8409
+sha256sum -c --quiet SHA256SUMS && echo "COPY OK"
+chmod +x install.sh tools/*.sh
+```
+
+`COPY OK` means every file is there and undamaged (a `FAILED` line names one that isn't).
+If the stick isn't under `/run/media/$USER/MACBACKUP`, `lsblk -o NAME,LABEL,MOUNTPOINTS`
+shows where it is.
+
+Then install (this needs the internet either way: it downloads the build tools and headers):
+
+```bash
 sudo ./install.sh
 ```
 
@@ -198,6 +223,19 @@ limiter.
 
 If it ever goes quiet again, `bash tools/eq.sh` shows both volumes and
 `bash tools/eq.sh fixvol` puts the EQ output back to 100%.
+
+### Keeping the stick's copy up to date
+
+After changing this repository on GitHub, refresh the copy on the stick (it replaces only
+the `CS8409/Omarchy-iMac2019-CS8409` folder; nothing else on the stick is touched):
+
+```bash
+S=/run/media/$USER/MACBACKUP
+U="$S/CS8409/Omarchy-iMac2019-CS8409"
+rm -rf /tmp/cs8409-usb && git clone -q --depth 1 https://github.com/claytonbp/Omarchy-iMac2019-CS8409.git /tmp/cs8409-usb && rm -rf /tmp/cs8409-usb/.git
+rm -rf "$U" && mkdir -p "$U" && cp -r /tmp/cs8409-usb/. "$U"/ && sync
+(cd "$U" && sha256sum -c --quiet SHA256SUMS && echo "USB COPY OK")
+```
 
 ### Adjusting later
 
