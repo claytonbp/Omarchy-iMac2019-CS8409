@@ -1,7 +1,9 @@
 # Chat transcript
 
 The conversation in which this driver was built, between the iMac's owner and Claude
-(Anthropic), 1–5 November 2026, in a claude.ai project called "Apple-Linux".
+(Anthropic), 1–9 November 2026, in a claude.ai project called "Apple-Linux"; and the session of
+12 December 2026, in Claude Code on the iMac, that added Apple's tuning, the loudness and
+volume fix, the reinstall guide and the USB backup.
 
 This is a **condensed record**, not a verbatim export. Editing notes:
 
@@ -855,3 +857,165 @@ calculated response within 0.1 dB on all four speakers, the tweeter delay measur
 samples, nothing went above −1 dB at the most extreme settings, and upgrading, switching and
 restarting all worked. Apple's dynamic stages are approximated by the loudness control and
 limiters.)*
+
+## 12 December 2026
+
+*A separate session, held on the iMac itself in Claude Code (Opus 5.5), after Omarchy had been
+reinstalled and the driver and 44.1 kHz set-up (steps 1–7) redone. Same editing rules as
+above. The owner's email address and the machine's host name, which appeared in the session's
+context and logs, are left out.*
+
+**Owner:**
+
+> I am currently setting up audio for Omarchy using an iMac 2019. The audio has been setup,
+> however it sounds a flat. I believe that Apple using Layout16.xml.zlib to tune the audio.
+> You can now locate this file on my USB > 01-firmware > Audio > AppleHDA-kext > Resources
+
+*Claude found the stick (`MACBACKUP`), copied `layout16.xml.zlib` and `Platforms.xml.zlib` to
+a scratch folder, decompressed them (zlib; the layout is a bare plist `<dict>` without a
+header) and decoded the speaker chain, reading parameters as 32-bit floats.*
+
+**Claude:** The file is Apple's layout for the CS8409 (codec `0x10138409`), and its
+`IntSpeaker` section has a `SoftwareDSP` chain of 14 stages:
+
+| # | Stage | What it does |
+|---|---|---|
+| 0 | `DspEqualization32` | input EQ, per side: two 60 Hz high-pass stages + 10 peaking filters |
+| 1–3 | `DspMozartCompressor`, `DspLoudness`, `DspMozartCompressorDualBand` | compressor, loudness contour, two-band compressor |
+| 4 | `DspGainStage` | about −5 dB |
+| 5 | `Dsp2To4Splitter` | stereo → 4 channels |
+| 6, 8 | gain + `DspEqualization32` | woofers: low-pass at ~1.4 kHz (three stages) + about 12 filters per side |
+| 7, 9 | gain (−2.5 dB) + `DspEqualization32` | tweeters: high-pass at ~3 kHz (two stages) + 8 filters per side |
+| 10 | `DspBuzzKill` | woofers: turns down rattle at high levels |
+| 11 | `DspDelay` | tweeters: 8 samples |
+| 12–13 | `DspControlFreak4ch`, `Dsp4ChOutput` | output: tweeters on channels 1–2, woofers on 3–4 |
+
+Filter keys: `2` = side, `3` = slot, `5` = type (0 low-pass, 1 high-pass, 4 peaking),
+`6` = frequency, `7` = Q, `8` = gain in dB. 75 filters in all.
+
+*Claude then noticed the driver repository already has a tool for exactly this file
+(`tools/eq.sh apple FILE`, written on 9 November), and that only the simple equaliser was on
+(bass +4, loudness 6). It checked `swh-plugins` was installed and ran:*
+
+```
+$ bash tools/eq.sh apple /run/media/…/MACBACKUP/01-firmware/Audio/AppleHDA-kext/Resources/layout16.xml.zlib
+Imported Apple's speaker tuning: 75 filters, tweeter delay 8 samples.
+$ bash tools/eq.sh 0 0 10
+```
+
+*Loudness went from 6 to 10, as INSTALL.md says Apple's chain sits about 7 dB lower and needs
+10–12. A 48 kHz test tone confirmed the speakers still ran at `rate: 44100`, `channels: 4`.*
+
+**Owner:**
+
+> The audio equaliser is perfect. The only issue I have now is that I am playing a YouTube
+> video and it is too quiet. Is there anyway you can keep the equaliser settings but increase
+> the loudness? The audio is at 100% and the Mac Speakers are set to 150%
+
+*Claude checked the volumes: the equaliser output "iMac Speakers (EQ)", the default output,
+was at 30% (about −31 dB); the speakers' own output was at 100%.*
+
+**Claude:** Loudness raised to the maximum, 12 (`bash tools/eq.sh 0 0 12`), with the tuning
+kept. But the bigger problem is that the EQ output is at 30%, not 100%. Your 100% is probably
+the YouTube player's own slider. It's safe to set the EQ output to 100%, because the limiter
+keeps peaks just under full scale; avoid pushing the speakers' own volume above 100%, as that
+comes after the limiter. Should I set it to 100%?
+
+**[Correction:** the "100%" and "150%" were Omarchy's own volume controls, not YouTube's.
+Omarchy's volume keys and audio panel change the speakers' own volume, behind the EQ output,
+and never touch the EQ output itself. Claude found this later the same day; see below.**]**
+
+**Owner:** yes please
+
+*Claude set the EQ output to 100%. The speakers' own volume then read 30%, and later 35%,
+instead of 100%; Claude set it back to 100% and it held.*
+
+**Claude:** Done: EQ output at 100%, speakers at 100%, loudness 12. Something lowered the
+speakers' volume when I changed the EQ output; I set it back. If it gets quiet again,
+`bash tools/eq.sh` shows both volumes.
+
+**Owner:**
+
+> This works perfectly well! I now need you to update my github page
+> https://github.com/claytonbp/Omarchy-iMac2019-CS8409 to reflect the setup as I think that
+> this is out of date, however I am sure you can use most of the information if you need. I
+> will be factory installing Omarchy, so I need a README.md file that you can access next time
+> to install audio. This would include the installation of CS8409 logic, the initial
+> distortion issue I had when playing YouTube files, audio eq tuning using Layout16.xml.zlib
+> and finally the loudness setting. Please upload any files and additional resources you feel
+> you need to. If you need access to GitHub, I can supply you the details
+
+*Claude checked the local repository was level with GitHub, then looked into the volume
+problem first, since a reinstall would hit it again. WirePlumber had saved the speakers'
+volume at 35%. Reading Omarchy 4.6.1's `omarchy-audio-output-volume`,
+`omarchy-audio-output-sink` and the shell's audio panel showed why: when the default output
+is a DSP sink such as a filter-chain, Omarchy deliberately resolves through it to the
+physical sink and changes **that** volume, so the processing always gets the full signal. The
+panel allows up to 150%; the keys stop at 100%.*
+
+**Claude:** This is the cause of both numbers. `eq.sh` assumed the opposite model (your
+volume on the EQ output, the speakers fixed at 100%), so the EQ output stayed at your old 30%
+where the keys could never reach it, and the 150% was the speakers, after the limiter, where
+anything over 100% clips. The plan:
+
+1. `tools/eq.sh`: keep the EQ output (and its stream into the speakers) at 100%, leave the
+   speakers' own volume to the volume keys, and cap it at 100%. New `eq.sh fixvol`.
+2. A new `tools/setup-sound.sh`: steps 7 and 8 in one command, finding `layout16.xml.zlib` on
+   a mounted stick.
+3. Rewrite README.md as the reinstall guide; update INSTALL.md; mark kernel 7.3.6 tested.
+
+Apple's `layout16.xml.zlib` won't be uploaded: it's Apple's file, and the repository is public.
+
+*Claude made the changes and tested them on the iMac. It backed up the PipeWire and
+WirePlumber state, deleted every sound setting, set the EQ output's saved volume to 30% and
+the card to its stereo profile, and ran `setup-sound.sh`. The first run lost the 4-channel
+profile: WirePlumber saves a profile change a moment after it's made, and `eq.sh` restarted
+PipeWire before that. Claude made `setup-sound.sh` wait for the save and `eq.sh` re-select
+the profile after any restart, and ran it again:*
+
+```
+OK: rate 44100, channels 4 (no distortion).
+Using /run/media/…/MACBACKUP/01-firmware/Audio/AppleHDA-kext/Resources/layout16.xml.zlib
+Imported Apple's speaker tuning: 75 filters, tweeter delay 8 samples.
+...
+Equaliser: Apple's tuning (macOS layout 16) + your settings: bass 0.0 dB, treble 0.0 dB, loudness 12.0 dB
+Default output: imac_eq
+  iMac Speakers (EQ) volume: 100%   (should stay at 100%)
+```
+
+*All five rebuilt files (`50-imac-rate.conf`, both `50-imac-upmix.conf`, `60-imac-eq.conf`,
+`imac-apple-tuning.json`) were byte-for-byte identical to the backed-up working set-up. The
+speakers' volume was put back to 100%. The commit was made locally, but the push failed:
+the machine had no GitHub login.*
+
+**Claude:** Done locally; to push, please don't paste a password or token here. Instead, in
+your own terminal: `sudo pacman -S github-cli`, `gh auth login`, `gh auth setup-git`.
+
+**Owner:** done, gh is logged in, push it
+
+*Claude pushed (`1a894db`) and checked a fresh clone from GitHub. Its checksums failed for six
+files: SHA256SUMS had been regenerated after the files were staged, so the commit held the old
+one. Claude committed the corrected file (`786aca0`); a fresh clone then passed.*
+
+**Owner:** yes, put a copy on the USB stick
+
+*Claude checked the stick (84 GB free, no `CS8409` folder yet), then followed INSTALL.md's
+"Making a USB copy": cloned from GitHub, dropped `.git`, copied it to
+`MACBACKUP/CS8409/Omarchy-iMac2019-CS8409` (7 MB) and checked it: `USB COPY OK`.*
+
+**Owner:** Are these commands on GitHub?
+
+**Claude:** Only partly: INSTALL.md step 2 has them with a placeholder stick name; README.md,
+the main reinstall guide, doesn't.
+
+**Owner:** Yes please as this will be a permanent backup stick
+
+*Claude added the stick route (with the real `MACBACKUP` path) to README.md step 2, named the
+stick as the permanent backup in "Before you wipe", and added "Keeping the stick's copy up to
+date". It tested the copy-off-the-stick commands into a scratch folder (`COPY OK`, scripts
+executable again), pushed (`468a610`), and refreshed the stick with the README's own
+commands: `USB COPY OK`.*
+
+**Owner:** Could you also upload this transcript to GitHib?
+
+*This section.*
