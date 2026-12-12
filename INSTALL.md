@@ -15,7 +15,8 @@ later:
 - **Apple's speaker tuning files, if macOS is still on the iMac and the reinstall will erase
   it.** `layout16.xml.zlib` holds Apple's speaker tuning, which
   [step 8](#8-sound-apples-tuning-bass-treble-and-loudness-optional) can use for the best sound.
-  (If you made a copy on 8 November, it's in `AppleTuning/` at the top of the USB stick.) In macOS Terminal:
+  (Copies exist on the USB sticks: `MACBACKUP/01-firmware/Audio/AppleHDA-kext/Resources/`
+  and, from 8 November, `AppleTuning/` at the top of the older stick.) In macOS Terminal:
   ```bash
   mkdir -p ~/Desktop/imac-audio-apple && cd ~/Desktop/imac-audio-apple
   R=/System/Library/Extensions/AppleHDA.kext/Contents/Resources
@@ -66,7 +67,7 @@ cat /proc/asound/card*/codec#0 | grep -E 'Codec|Subsystem'
 ```
 
 You should see a kernel ending in `-omarchy` and starting with **7.2** (tested on this iMac)
-or **7.3** (build-checked, not yet tested on the iMac). For anything newer, read
+or **7.3** (tested on this iMac with 7.3.6). For anything newer, read
 [Kernel updates](#kernel-updates) first: `install.sh` will stop on it. You should also see:
 
 ```
@@ -110,8 +111,8 @@ sudo ./install.sh
 This does five things:
 
 1. Checks for the iMac's CS8409 codec, and that the kernel is a 7.2 or 7.3 one.
-2. Installs `base-devel`, `dkms`, `git`, `alsa-utils`, `alsa-tools`, `python`, `libpulse`
-   and the headers for your running kernel (for Omarchy's kernel that's
+2. Installs `base-devel`, `dkms`, `git`, `alsa-utils`, `alsa-tools`, `python`, `libpulse`,
+   `swh-plugins` (the limiter step 8 uses) and the headers for your running kernel (for Omarchy's kernel that's
    `linux-omarchy-headers`).
 3. Builds the driver and installs it through **DKMS** as `cs8409-apple/0.9`, so it's rebuilt
    automatically after every kernel update, and checks that DKMS reports it `installed`.
@@ -133,7 +134,7 @@ key). They're harmless.
 
 ```bash
 pacman -Qqo /usr/lib/modules/$(uname -r)/vmlinuz      # e.g. linux-omarchy
-sudo pacman -S --needed base-devel dkms alsa-utils alsa-tools python libpulse linux-omarchy-headers
+sudo pacman -S --needed base-devel dkms alsa-utils alsa-tools python libpulse swh-plugins linux-omarchy-headers
 cd driver
 make                  # test build only
 sudo make install     # install via DKMS
@@ -190,6 +191,12 @@ The test scripts assume the iMac's analog card is **card 0**. It was on this mac
 the scripts will report errors instead of playing.
 
 ## 7. Everyday sound: 44.1 kHz and all four speakers
+
+> **One command for steps 7 and 8:** `bash tools/setup-sound.sh` (normal user, USB stick
+> with `layout16.xml.zlib` plugged in) does all of this step and step 8 with the settings
+> that sound right on this iMac: Apple's tuning, loudness 12, the EQ output at 100%. It was
+> tested on 12 December 2026 from an empty PipeWire set-up and gave a result identical to
+> the working one. The rest of steps 7 and 8 explain each part, and how to do it by hand.
 
 Tested on this machine: 44.1 kHz cured the distortion on YouTube, a measured stereo test
 reached all four channels, and after a reboot a 48 kHz sound still played at 44.1 kHz on
@@ -270,7 +277,7 @@ the same chain in PipeWire, filter for filter:
 
 ```bash
 sudo pacman -S --needed swh-plugins   # the limiter it uses (install.sh already adds it)
-bash tools/eq.sh apple /run/media/$USER/Omarchy_U/AppleTuning/layout16.xml.zlib
+bash tools/eq.sh apple /run/media/$USER/MACBACKUP/01-firmware/Audio/AppleHDA-kext/Resources/layout16.xml.zlib
 ```
 
 (Use your own path to the file: `lsblk` shows where the stick is mounted.) It starts with
@@ -301,8 +308,19 @@ bash tools/eq.sh 4 2 6                # bass +4 dB, treble +2 dB, loudness +6 dB
 ```
 
 It adds a sound output called **iMac Speakers (EQ)** in front of the speakers and makes it
-the default. Your volume control moves to it at the same volume, and the speakers' own
-volume is set to 100%. The setting is applied at once and kept after a reboot. Then:
+the default. The setting is applied at once and kept after a reboot.
+
+**Volume on Omarchy.** Omarchy's volume keys and audio panel don't change a DSP output like
+"iMac Speakers (EQ)": they look through it (`omarchy-audio-output-sink`) and change the
+**speakers' own volume** instead. So `eq.sh` keeps the EQ output at 100%, which means the
+loudness and limiter always see the full signal, and your volume keys turn down what
+comes out of the limiter. Keep the speakers at or below 100%: the keys stop there, but
+scrolling in Omarchy's audio panel can reach 150%, and above 100% it clips. (Earlier
+versions of `eq.sh` did the opposite and left the EQ output at your old volume, 30% on this
+iMac. The keys never moved it, so YouTube stayed quiet even at "100%".) If the sound goes
+quiet, `bash tools/eq.sh fixvol` puts the EQ output back to 100%.
+
+Then:
 
 ```bash
 bash tools/eq.sh 6 3 8    # change it while music plays: takes effect immediately
@@ -310,7 +328,12 @@ bash tools/eq.sh 5 3      # change bass and treble, keep the loudness
 bash tools/eq.sh          # show the setting and both volumes
 bash tools/eq.sh 0 0 0    # flat (simple equaliser: as before, 1 dB quieter)
 bash tools/eq.sh off      # remove the equaliser
+bash tools/eq.sh fixvol   # EQ output back to 100%, speakers capped at 100%
 ```
+
+**The setting in use on this iMac (12 December 2026):** Apple's tuning with
+`bash tools/eq.sh 0 0 12` (bass 0, treble 0, loudness 12), EQ output at 100%, volume keys
+up to 100%. Loudness 10 was still too quiet for YouTube.
 
 | | What it changes |
 |---|---|
@@ -346,8 +369,8 @@ iMac (bass and treble; loudness first tested on the stand-in). On the stand-in:
   Upgrading from the 8 November version, switching to Apple's tuning and back, restarting,
   and `off` all kept the settings and the volume.
 
-**After running it, check:** `bash tools/eq.sh` shows `Default output: imac_eq` and the
-speakers' own volume at 100%, and music plays. If there's no sound, run
+**After running it, check:** `bash tools/eq.sh` shows `Default output: imac_eq`, the
+EQ output at 100% and no WARNING line, and music plays. If there's no sound, run
 `bash tools/eq.sh off` and send the output of `journalctl --user -u pipewire -b | tail -20`.
 
 ## Kernel updates
@@ -358,7 +381,7 @@ prints a WARNING if the driver isn't installed for the running kernel.
 | Kernel | Status |
 |---|---|
 | 7.2.x | **Tested** on this iMac (7.2.15) |
-| 7.3.x | **Build-checked** against 7.3.1: the CS8409 files are identical and the bundled private headers are compatible. Not yet tested on the iMac. |
+| 7.3.x | **Tested** on this iMac (7.3.6-17-omarchy, 12 December 2026). Build-checked against 7.3.1: the CS8409 files are identical and the bundled private headers are compatible. |
 | 7.4 and later | **Not checked.** DKMS deliberately skips the build (`BUILD_EXCLUSIVE_KERNEL` in `driver/dkms.conf`), so the stock driver loads and the speakers go silent until the driver is updated. |
 
 Why the limit: the driver bundles copies of a few private kernel headers
@@ -407,7 +430,8 @@ systemctl --user restart pipewire pipewire-pulse wireplumber
 | `check.sh` warns the driver isn't installed for the running kernel | If the kernel is 7.4 or later, see [Kernel updates](#kernel-updates). Otherwise the headers were probably missing when the kernel updated: install `<kernel-package>-headers`, run `sudo dkms autoinstall`, and reboot. |
 | Distorted sound in videos | PipeWire is running at 48 kHz. See the check at the end of [step 7](#7-everyday-sound-441-khz-and-all-four-speakers). |
 | Thin sound, no bass | Only the tweeters are playing: the card is on its stereo profile, or the upmix setting is missing. Redo [step 7](#7-everyday-sound-441-khz-and-all-four-speakers). |
-| Flat or quiet sound | Use Apple's tuning, or bass, treble and loudness: [step 8](#8-sound-apples-tuning-bass-treble-and-loudness-optional). |
+| Flat sound | Use Apple's tuning: [step 8](#8-sound-apples-tuning-bass-treble-and-loudness-optional), or `bash tools/setup-sound.sh`. |
+| Quiet even with the volume at 100% | `bash tools/eq.sh` shows the EQ output below 100%: run `bash tools/eq.sh fixvol`. With Apple's tuning use loudness 12: `bash tools/eq.sh 0 0 12`. |
 | No sound after `tools/eq.sh` | Run `bash tools/eq.sh off`; the speakers play directly again. |
 | `CS42L83 ... no answer` | The reset pin setting didn't apply. Check `cat /sys/module/snd_hda_codec_cs8409/parameters/apple_cs42l83_reset_gpio` prints `1`. |
 | `I2C bus LOST` in the log | Send the log upstream; the driver tries to recover by itself. |

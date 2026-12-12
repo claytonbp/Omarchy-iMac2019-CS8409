@@ -7,7 +7,7 @@
 #   sudo ./install.sh --remove remove the driver; the stock one comes back
 #
 # Reboot afterwards, then run tools/check.sh. PipeWire settings are a separate
-# step for your normal user: INSTALL.md, step 7.
+# step for your normal user: bash tools/setup-sound.sh (README.md, step 4).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -41,7 +41,7 @@ if ! [[ $kver =~ ^7\.[23]([.-]|$) ]]; then
        script stops here. See INSTALL.md, \"Kernel updates\", to update the driver source."
 fi
 case "$kver" in 7.2.*) echo "Kernel $kver: tested on this iMac." ;;
-                *)     echo "Kernel $kver: build-checked (7.3.1), not yet tested on the iMac." ;; esac
+                *)     echo "Kernel $kver: tested on this iMac (7.3.6)." ;; esac
 
 # 3. Build tools and the headers for the running kernel
 kpkg=$(pacman -Qqo "/usr/lib/modules/$kver/vmlinuz" 2>/dev/null || true)
@@ -65,4 +65,5 @@ echo
 echo "Done. Now reboot, then run:"
 echo "  ./tools/check.sh          # should show Codec: Cirrus Logic CS8409/CS42L83"
 echo "  sudo ./tools/tone-test.sh # one quiet beep per speaker"
-echo "Then INSTALL.md step 7 (as your normal user) for everyday sound."
+echo "Then, as your normal user, with the USB stick holding layout16.xml.zlib plugged in:"
+echo "  bash tools/setup-sound.sh  # 44.1 kHz, all four speakers, Apple's tuning, loudness 12"
